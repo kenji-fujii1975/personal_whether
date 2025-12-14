@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>My Weather</title>
+<style>
+  body { font-family: -apple-system, system-ui; margin: 24px; background:#fafafa; }
+  .card { padding: 16px; border: 1px solid #ddd; border-radius: 16px; background:#fff; max-width:420px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .pill { padding: 8px 12px; border: 1px solid #eee; border-radius: 999px; font-size:14px; }
+  button { padding: 10px 14px; border-radius: 12px; border: 1px solid #ddd; background: #fff; font-size:14px; }
+  button:active { background:#f0f0f0; }
+</style>
+</head>
+
+<body>
+<div class="card">
+  <h1>My Weather</h1>
+  <p id="status">位置情報を取得して予報を表示します。</p>
+  <button id="btn">いまの場所で更新</button>
+  <div class="row" id="out"></div>
+</div>
+
+<script>
+const WMO = {
+  0:"快晴",1:"晴れ",2:"薄曇",3:"曇",
+  45:"霧",48:"着氷性の霧",
+  51:"霧雨(弱)",53:"霧雨(中)",55:"霧雨(強)",
+  61:"雨(弱)",63:"雨(中)",65:"雨(強)",
+  71:"雪(弱)",73:"雪(中)",75:"雪(強)",
+  80:"にわか雨(弱)",81:"にわか雨(中)",82:"にわか雨(強)",
+  95:"雷雨"
+};
+
+async function fetchWeather(lat, lon){
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.search = new URLSearchParams({
+    latitude: lat,
+    longitude: lon,
+    current: "temperature_2m,precipitation,wind_speed_10m,weather_code",
+    timezone: "Asia/Tokyo"
+  });
+
+  const r = await fetch(url);
+  if(!r.ok) throw new Error("API error");
+  return r.json();
+}
+
+function pill(label, value){
+  const div = document.createElement("div");
+  div.className = "pill";
+  div.textContent = `${label}: ${value}`;
+  return div;
+}
+
+async function run(){
+  const status = document.getElementById("status");
+  const out = document.getElementById("out");
+  out.innerHTML = "";
+  status.textContent = "位置情報取得中…";
+
+  const pos = await new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: false,
+      timeout: 10000,
+      maximumAge: 300000
+    });
+  });
+
+  const { latitude, longitude } = pos.coords;
+  status.textContent = `取得OK（${latitude.toFixed(3)}, ${longitude.toFixed(3)}） 予報取得中…`;
+
+  const data = await fetchWeather(latitude, longitude);
+  const c = data.current;
+
+  status.textContent = `更新: ${c.time}`;
+  out.append(
+    pill("気温", `${c.temperature_2m}°C`),
+    pill("天気", WMO[c.weather_code] ?? `code:${c.weather_code}`),
+    pill("降水量", `${c.precipitation} mm`),
+    pill("風", `${c.wind_speed_10m} km/h`)
+  );
+}
+
+document.getElementById("btn").addEventListener("click", () =>
+  run().catch(e => {
+    document.getElementById("status").textContent = "エラー: " + e.message;
+  })
+);
+</script>
+</body>
+</html>
